@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "timestamp": "2026-12-14T10:00:00Z",
+  "mode": "distributed",
+  "totals": {
+    "accepted": 527,
+    "rateLimited": 12,
+    "apiDuplicates": 1,
+    "processed": 498,
+    "consumerDuplicates": 25,
+    "retried": 3,
+    "deadLettered": 1,
+    "deferred": 14
+  },
+  "ratesPerSecond": { "accepted": 0.0, "processed": 42.0, "rateLimited": 0.0, "deadLettered": 0.0 },
+  "latencyMs": { "p50": 35, "p95": 210 },
+  "rateLimiter": { "limit": 25, "windowSeconds": 10 },
+  "latencyInjection": { "active": true, "delayMs": 2000, "remainingSeconds": 18 },
+  "partitions": [
+    { "partition": 0, "lag": 3, "processed": 84, "consumerId": "consumer-a1b2" },
+    { "partition": 1, "lag": 0, "processed": 91, "consumerId": "consumer-a1b2" },
+    { "partition": 2, "lag": 0, "processed": 88, "consumerId": "consumer-a1b2" },
+    { "partition": 3, "lag": 1, "processed": 86, "consumerId": "consumer-c3d4" },
+    { "partition": 4, "lag": 0, "processed": 95, "consumerId": "consumer-c3d4" },
+    { "partition": 5, "lag": 0, "processed": 93, "consumerId": null }
+  ],
+  "consumers": [
+    { "id": "consumer-a1b2", "circuitBreaker": "OPEN", "partitions": [0, 1, 2], "processed": 263 },
+    { "id": "consumer-c3d4", "circuitBreaker": "CLOSED", "partitions": [3, 4], "processed": 181 }
+  ],
+  "dlqSize": 1,
+  "recentSpans": [
+    {
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00f067aa0ba902b7",
+      "parentSpanId": null,
+      "name": "http post /api/orders",
+      "service": "producer-api",
+      "startTime": "2026-12-14T09:59:59.950Z",
+      "durationMs": 12.5,
+      "status": "OK"
+    }
+  ]
+}

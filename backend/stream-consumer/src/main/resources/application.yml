@@ -1,21 +1,9 @@
 spring:
   application:
     name: stream-consumer
+  config:
+    import: classpath:pulsestream-defaults.yml
 
 server:
   # PORT is what Render and similar hosts inject.
   port: ${PORT:8081}
-  shutdown: graceful
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,prometheus
-  endpoint:
-    health:
-      probes:
-        enabled: true
-  metrics:
-    tags:
-      application: ${spring.application.name}
