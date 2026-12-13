@@ -1,0 +1,23 @@
+# Render Blueprint: the whole backend as one container in standalone mode (no Kafka, Redis or database).
+# The free tier has 512 MB and sleeps when idle; in-memory data is lost on every restart.
+services:
+  - type: web
+    name: pulsestream-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    # The Dockerfile's MODULE argument already defaults to standalone-app.
+    healthCheckPath: /actuator/health/readiness
+    buildFilter:
+      paths:
+        - backend/**
+        - render.yaml
+    envVars:
+      - key: DEMO_MODE
+        value: standalone
+      - key: SPRING_PROFILES_ACTIVE
+        value: standalone
+      # An explicit -Xmx overrides the Dockerfile's MaxRAMPercentage. SerialGC has the smallest footprint.
+      - key: JAVA_TOOL_OPTIONS
+        value: -Xmx280m -XX:+UseSerialGC
