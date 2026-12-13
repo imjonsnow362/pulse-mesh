@@ -1,0 +1,108 @@
+---
+# Source: pulsestream/templates/postgres.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: pulsestream-postgres
+  labels:
+    app.kubernetes.io/name: pulsestream
+    app.kubernetes.io/instance: pulsestream
+    app.kubernetes.io/component: postgres
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: pulsestream
+    app.kubernetes.io/instance: pulsestream
+    app.kubernetes.io/component: postgres
+  ports:
+    - name: postgres
+      port: 5432
+
+---
+# Source: pulsestream/templates/postgres.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pulsestream-postgres
+  labels:
+    app.kubernetes.io/name: pulsestream
+    app.kubernetes.io/instance: pulsestream
+    app.kubernetes.io/component: postgres
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  serviceName: pulsestream-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pulsestream
+      app.kubernetes.io/instance: pulsestream
+      app.kubernetes.io/component: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pulsestream
+        app.kubernetes.io/instance: pulsestream
+        app.kubernetes.io/component: postgres
+        app.kubernetes.io/version: "0.1.0"
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        # uid/gid of the postgres user in the alpine image
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: "pulsestream"
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: pulsestream-db
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pulsestream-db
+                  key: POSTGRES_PASSWORD
+          readinessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""] }
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: postgres }
+            periodSeconds: 10
+            initialDelaySeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
+

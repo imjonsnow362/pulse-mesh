@@ -1,0 +1,28 @@
+{{ include "pulsestream.app" (dict "root" . "component" "stream-consumer" "svc" .Values.streamConsumer "autoscaled" .Values.streamConsumer.autoscaling.enabled) }}
+{{- if .Values.streamConsumer.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "pulsestream.fullname" . }}-stream-consumer
+  labels:
+    {{- include "pulsestream.labels" (dict "root" . "component" "stream-consumer") | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "pulsestream.fullname" . }}-stream-consumer
+  minReplicas: {{ .Values.streamConsumer.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.streamConsumer.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.streamConsumer.autoscaling.targetCPUUtilizationPercentage }}
+  behavior:
+    scaleDown:
+      # Every scale event rebalances the consumer group, so shrink slowly.
+      stabilizationWindowSeconds: 120
+{{- end }}

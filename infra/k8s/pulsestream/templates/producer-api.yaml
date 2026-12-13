@@ -1,0 +1,116 @@
+---
+# Source: pulsestream/templates/producer-api.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: pulsestream-producer-api
+  labels:
+    app.kubernetes.io/name: pulsestream
+    app.kubernetes.io/instance: pulsestream
+    app.kubernetes.io/component: producer-api
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app.kubernetes.io/name: pulsestream
+    app.kubernetes.io/instance: pulsestream
+    app.kubernetes.io/component: producer-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+
+---
+# Source: pulsestream/templates/producer-api.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pulsestream-producer-api
+  labels:
+    app.kubernetes.io/name: pulsestream
+    app.kubernetes.io/instance: pulsestream
+    app.kubernetes.io/component: producer-api
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pulsestream
+      app.kubernetes.io/instance: pulsestream
+      app.kubernetes.io/component: producer-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pulsestream
+        app.kubernetes.io/instance: pulsestream
+        app.kubernetes.io/component: producer-api
+        app.kubernetes.io/version: "0.1.0"
+        app.kubernetes.io/managed-by: Helm
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /actuator/prometheus
+        checksum/config: 1cfad6d5cd34680910b6f97aa5a10ddac9d70e3c4f167c780751c0c923a72dc4
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: producer-api
+          image: "pulsestream/producer-api:local"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: pulsestream-config
+          env:
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: pulsestream-db
+                  key: POSTGRES_USER
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pulsestream-db
+                  key: POSTGRES_PASSWORD
+          # The startup probe allows up to 2.5 minutes before liveness takes over.
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+

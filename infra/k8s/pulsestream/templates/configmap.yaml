@@ -1,0 +1,18 @@
+---
+# Source: pulsestream/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pulsestream-config
+  labels:
+    app.kubernetes.io/name: pulsestream
+    app.kubernetes.io/instance: pulsestream
+    app.kubernetes.io/component: config
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  SPRING_PROFILES_ACTIVE: "docker"
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: "pulsestream-kafka:9092"
+  SPRING_DATA_REDIS_HOST: "pulsestream-redis"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://pulsestream-postgres:5432/pulsestream"
+

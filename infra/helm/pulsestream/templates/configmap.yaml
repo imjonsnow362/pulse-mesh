@@ -1,0 +1,15 @@
+{{- $full := include "pulsestream.fullname" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $full }}-config
+  labels:
+    {{- include "pulsestream.labels" (dict "root" . "component" "config") | nindent 4 }}
+data:
+  SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfiles | quote }}
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: "{{ $full }}-kafka:9092"
+  SPRING_DATA_REDIS_HOST: "{{ $full }}-redis"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://{{ $full }}-postgres:5432/{{ .Values.postgres.database }}"
+  {{- with .Values.config.otlpEndpoint }}
+  MANAGEMENT_OTLP_TRACING_ENDPOINT: {{ . | quote }}
+  {{- end }}

@@ -1,0 +1,1 @@
+{{ include "pulsestream.app" (dict "root" . "component" "producer-api" "svc" .Values.producerApi "autoscaled" false) }}

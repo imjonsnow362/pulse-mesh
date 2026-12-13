@@ -1,0 +1,48 @@
+# Application images. Defaults match what Compose builds locally.
+image:
+  registry: ""          # e.g. ghcr.io/your-org/
+  tag: local
+  pullPolicy: IfNotPresent
+
+config:
+  springProfiles: docker
+  # OTLP/HTTP traces endpoint. Empty leaves trace export unconfigured (Jaeger is not part of this chart).
+  otlpEndpoint: ""
+
+# Use your own Secret (keys: POSTGRES_USER, POSTGRES_PASSWORD) instead of the dev placeholder below.
+existingSecret: ""
+postgresCredentials:
+  username: pulsestream
+  password: pulsestream-local-dev   # local placeholder only; never use on a shared cluster
+
+producerApi:
+  replicas: 1
+  port: 8080
+  resources:
+    requests: { cpu: 100m, memory: 384Mi }
+    limits: { memory: 512Mi }
+
+streamConsumer:
+  replicas: 2            # used only when autoscaling is disabled
+  port: 8081
+  resources:
+    requests: { cpu: 200m, memory: 384Mi }
+    limits: { memory: 512Mi }
+  autoscaling:
+    enabled: true        # needs metrics-server
+    minReplicas: 2
+    maxReplicas: 6       # one per partition of `orders`; more would sit idle
+    targetCPUUtilizationPercentage: 70
+
+kafka:
+  image: apache/kafka:4.4.0
+  partitions: 6
+  storage: 2Gi
+
+redis:
+  image: redis:8.12-alpine
+
+postgres:
+  image: postgres:17-alpine
+  database: pulsestream
+  storage: 2Gi
