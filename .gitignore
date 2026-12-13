@@ -1,0 +1,24 @@
+# Java
+target/
+*.class
+*.log
+hs_err_pid*
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Env files: only the examples are committed
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+CLAUDE.md

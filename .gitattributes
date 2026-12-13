@@ -1,2 +1,4 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalize to LF on every platform (containers, shell scripts and Helm output need it)
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.jar binary
