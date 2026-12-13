@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: standalone-app
+  profiles:
+    default: standalone
+server:
+  # PORT is what Render and similar hosts inject.
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
