@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # `bash mvnw`: a commit made on Windows may not carry the executable bit.
+      - run: bash mvnw -B -ntp verify
+        working-directory: backend
+
+  images:
+    name: Image (${{ matrix.module }})
+    needs: backend
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { module: producer-api, port: 8080 }
+          - { module: stream-consumer, port: 8081 }
+          - { module: standalone-app, port: 8080 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: backend
+          build-args: MODULE=${{ matrix.module }}
+          tags: pulsestream/${{ matrix.module }}:ci
+          load: true
+          cache-from: type=gha,scope=${{ matrix.module }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.module }}
+      - name: Smoke test
+        run: |
+          docker run -d --name app -p ${{ matrix.port }}:${{ matrix.port }} pulsestream/${{ matrix.module }}:ci
+          for _ in $(seq 1 30); do
+            curl -fsS http://localhost:${{ matrix.port }}/actuator/health/readiness && exit 0
+            sleep 2
+          done
+          docker logs app
+          exit 1
+
+  manifests:
+    name: Manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+      - name: Compose file
+        run: docker compose -f infra/docker-compose.yml --profile apps --profile standalone config -q
+      - name: Helm lint
+        run: helm lint infra/helm/pulsestream
+      - name: infra/k8s matches the chart
+        run: |
+          bash infra/render-k8s.sh
+          if [ -n "$(git status --porcelain -- infra/k8s)" ]; then
+            git status --short -- infra/k8s
+            git diff -- infra/k8s
+            echo "infra/k8s is stale: run 'bash infra/render-k8s.sh' and commit the result"
+            exit 1
+          fi
+      - name: Kubernetes schemas
+        run: >-
+          docker run --rm -v "$PWD/infra/k8s:/manifests" ghcr.io/yannh/kubeconform:v0.8.0
+          -strict -summary -kubernetes-version 1.36.1 /manifests
