@@ -28,7 +28,7 @@ for PostgreSQL. The `cloud` profile is the same single JVM against managed Kafka
 
 The backend runs on Render's free tier, so it sleeps when idle and takes about a minute to wake. The dashboard
 shows **Simulated** until the backend answers, then **Live**. Its Kafka, Redis and PostgreSQL are Aiven, Upstash
-and Neon, also free tiers. See [Deploy](#deploy).
+and Neon, also free tiers. See [Deploy](#deploy) and [docs/deploy.md](docs/deploy.md).
 
 ## Run it
 
@@ -91,41 +91,5 @@ The snapshot format is defined by `TelemetrySnapshot.java`, with a sample in
 
 ## Deploy
 
-### 1. Backend on Render
-
-`render.yaml` describes one free service running the `cloud` profile. Create the three free services first:
-
-- **Neon:** create a project. Note the direct (not pooled) host, database, role and password.
-- **Upstash:** create a Redis database. Note the `rediss://` URL.
-- **Aiven:** create a free Kafka service. Under **Advanced configuration** enable
-  `kafka_authentication_methods.sasl`, then note the SASL host and port, user, password and CA certificate.
-  If SASL is not offered, set `KAFKA_SECURITY_PROTOCOL=SSL` and use the access certificate and key instead.
-
-Then:
-
-1. In Render, choose **New > Blueprint** and select this repository. Enter the values when asked;
-   `.env.example` shows the format of each.
-2. Wait for the deploy, then copy the service URL. The examples in these steps (such as
-   `pulsestream-backend.onrender.com`) are placeholders; use your own.
-3. Check that `<service URL>/actuator/health/readiness` reports `UP`, then `<service URL>/actuator/health`,
-   which also checks the database and Redis.
-
-The app creates the `orders` and `orders.dlq` topics, with 2 partitions each. Free-tier limits:
-
-- Upstash allows 500,000 commands a month. An awake backend uses about 2 a second, and an open dashboard
-  several more, so do not keep the service awake with an uptime pinger.
-- Aiven powers off an idle free service. Turn it on again in its console.
-
-For a demo with no external services, set `SPRING_PROFILES_ACTIVE=standalone`; its data is lost on restart.
-
-### 2. Dashboard on Vercel
-
-1. In Vercel, choose **Add New > Project** and import this repository.
-2. Set **Root Directory** to `frontend`. The Next.js defaults are right for everything else.
-3. Add the environment variable `NEXT_PUBLIC_API_URL` with the Render URL, without a trailing slash.
-4. Deploy. The value is compiled into the bundle, so redeploy after changing it.
-
-The backend accepts browser requests from `http://localhost:3000` and `https://*.vercel.app`. For a custom
-domain, set `PULSESTREAM_CORS_ALLOWEDORIGINS` on the Render service to a comma-separated list of origins.
-
-A sleeping free Render service takes about a minute to wake. The dashboard shows **Simulated** until then.
+The backend runs on Render and the dashboard on Vercel, against free Neon, Upstash and Aiven services.
+Step-by-step instructions are in [docs/deploy.md](docs/deploy.md).
