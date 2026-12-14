@@ -109,9 +109,15 @@ It is **not strict microservices**, and you should say so if asked:
 - Both share the **`common`** library.
 - Strict microservices give each service its own data.
 
-There is also **`standalone-app`**: the same code packed into **one program** (a monolith), with Kafka and
-Redis replaced by in-memory versions and PostgreSQL by H2. It exists so the demo can run on one small free
-server. Being able to do both comes from "ports and adapters" (section 7).
+There is also **`standalone-app`**: the same code packed into **one program** (a monolith), so the demo fits
+on one small free server. It has two modes, chosen by a Spring profile:
+
+| Spring profile | Kafka, Redis, database | Use |
+|---|---|---|
+| `standalone` (default) | In-memory versions, and H2 | A demo that needs nothing else |
+| `cloud` | Real ones, rented free from Aiven, Upstash and Neon | The Render deployment (section 12) |
+
+Being able to do both comes from "ports and adapters" (section 7).
 
 ---
 
@@ -175,7 +181,7 @@ message does not delete it. Each reader keeps a bookmark.
 |---|---|---|
 | **Broker** | A Kafka server | One broker |
 | **Topic** | A named log | `orders`, `orders.dlq` |
-| **Partition** | One lane of a topic. Order is kept inside a lane, not across lanes | 6 per topic |
+| **Partition** | One lane of a topic. Order is kept inside a lane, not across lanes | 6 per topic (2 in `cloud`) |
 | **Key** | Decides which lane a message goes to. Same key, same lane | the order ID |
 | **Producer** | Sends messages | `producer-api` |
 | **Consumer** | Reads messages | `stream-consumer` |
@@ -229,6 +235,9 @@ client "connects and then times out".
 
 **Step 4: the topics.** Automatic topic creation is switched off. The `kafka-init` container creates
 `orders` and `orders.dlq` with 6 partitions, and `KafkaTopicsConfig.java` creates them if they are missing.
+The number comes from `pulsestream.partitions` (variable `PULSESTREAM_PARTITIONS`): 6 by default and 2 in the
+`cloud` profile, because Aiven's free tier allows only 2. If something else creates the topics, as Compose
+does here, the two numbers must match.
 
 **Step 5: sending.** `KafkaEventPublisher.java`:
 
@@ -245,7 +254,8 @@ it. If it fails, the client gets `503` and the idempotency key is released so a 
 **Step 6: receiving.** `KafkaOrderListener.java`:
 
 ```java
-@KafkaListener(id = "orders", idIsGroup = false, topics = Topics.ORDERS, concurrency = "3")
+@KafkaListener(id = "orders", idIsGroup = false, topics = Topics.ORDERS,
+        concurrency = "#{T(java.lang.Math).min(3, ${pulsestream.partitions})}")
 void onOrder(ConsumerRecord<String, String> record) {
     handler.handle(record.value(), record.partition());
 }
@@ -278,12 +288,12 @@ a **stove** with its cook is a thread, and more stoves let one kitchen cook seve
 | Threads | How many | Restaurant picture | Where it is set |
 |---|---|---|---|
 | Web request threads | Up to 200 (Tomcat's default) | Waiters | Spring Boot default |
-| Order listener threads | **3 per consumer program** | Stoves in a kitchen | `concurrency = "3"` |
+| Order listener threads | **3 per consumer program** (2 in `cloud`) | Stoves in a kitchen | `concurrency`: 3, or the partition count if smaller |
 | Dead-letter listener | 1 per consumer program | The person handling the problem tray | `@KafkaListener` default |
 | Kafka producer's sender | 1 per program | Runner carrying tickets to the rail | inside the Kafka library |
 | Scheduled jobs | Pool of 4 | Staff doing timed chores | `spring.task.scheduling.pool.size` |
 | Database connections | Pool of 8 (not threads, but a limit) | Pens for the account book | `hikari.maximum-pool-size` |
-| In-memory broker (standalone only) | 6, one per partition | Six stoves | `InMemoryBroker.java` |
+| In-memory broker (`standalone` profile only) | 6, one per partition | Six stoves | `InMemoryBroker.java` |
 
 These are ordinary **platform threads**. Java 21 **virtual threads are not switched on**.
 
@@ -298,6 +308,7 @@ Docker Compose: 1 kitchen, 3 stoves          Kubernetes (Helm): 2 kitchens, 3 st
 ```
 
 Kafka chooses the exact assignment. What matters is that each section has exactly one stove.
+In the `cloud` profile there are only 2 sections, so one kitchen uses 2 stoves.
 
 - Six sections allow at most six busy stoves. Autoscaling is therefore capped at 6 consumer programs, and
   beyond 2 programs some stoves already sit idle.
@@ -355,7 +366,8 @@ Business code uses ports only, so the adapter can be swapped by profile.
 | `LatencySwitch` | slow payments on demand | `RedisLatencySwitch` | `InMemoryLatencySwitch` |
 | `TelemetryStore` | live counters | `RedisTelemetryStore` | `InMemoryTelemetryStore` |
 
-`@Profile("!standalone")` means "use when not standalone". `@Profile("standalone")` is the opposite.
+`@Profile("!standalone")` means "use when not standalone", so the real adapters serve both the `docker` and
+`cloud` profiles. `@Profile("standalone")` is the opposite.
 
 ### `common`: shared by both services
 
@@ -425,7 +437,12 @@ idempotency.claim("processed:" + order.orderId(), status, PROCESSED_TTL);
 ### `standalone-app`
 
 `StandaloneApplication` loads the beans of all the other modules into one program.
-`application-standalone.yml` switches off Kafka and Redis and points the database at H2.
+Two settings files choose what it connects to:
+
+- `application-standalone.yml` switches off Kafka and Redis and points the database at H2.
+- `application-cloud.yml` reads the addresses and logins of the managed services from environment variables.
+- `CloudKafkaCertificates` (only in `cloud`) passes the certificate variables to Kafka, and leaves out any
+  that are empty, because the Kafka client rejects an empty certificate.
 
 ---
 
@@ -644,6 +661,7 @@ name (`kafka`, `redis`, `postgres`).
 | `grafana` | Charts | always |
 | `producer-api`, `stream-consumer` | Your two services | `apps` |
 | `standalone-app` | The all-in-one version | `standalone` |
+| `standalone-cloud` | The all-in-one version against the managed services, limited to 512 MB as on Render. Reads `.env` | `cloud` |
 
 - **Profile** (Compose): optional services, started only when you ask. It is not the same as a Spring profile.
 - **Healthcheck:** how Docker knows a service is ready.
@@ -688,12 +706,39 @@ On each push to `main` and each pull request, GitHub runs:
 
 ### Hosting
 
-- **Render** (`render.yaml`): runs `standalone-app` in one free container. Data is lost on restart, and a
-  sleeping service takes about a minute to wake.
+- **Render** (`render.yaml`): runs `standalone-app` with the `cloud` profile in one free container. Orders are
+  kept in Neon, so a restart does not lose them (they are still deleted after 1 hour). A sleeping service
+  takes about a minute to wake.
 - **Vercel:** hosts the frontend. Set the root directory to `frontend` and `NEXT_PUBLIC_API_URL` to the
   backend's address.
 
 Step-by-step deployment is in `README.md`.
+
+### Managed services (free tier)
+
+A **managed service** is a server that someone else runs for you. You get an address and a login. Render's
+free tier has room for one program only, so Kafka, Redis and PostgreSQL are rented separately:
+
+| On your laptop (Compose) | In `cloud` | Variables |
+|---|---|---|
+| `kafka` container | **Aiven** for Apache Kafka | `KAFKA_BOOTSTRAP_SERVERS` and the login variables below |
+| `redis` container | **Upstash** Redis | `REDIS_URL` |
+| `postgres` container | **Neon** PostgreSQL | `SPRING_DATASOURCE_URL`, `_USERNAME`, `_PASSWORD` |
+
+Because these are reached over the internet, every connection is encrypted with **TLS**. Kafka also needs to
+know who you are, in one of two ways (`KAFKA_SECURITY_PROTOCOL`):
+
+| Value | How you prove who you are | Variables |
+|---|---|---|
+| `SASL_SSL` (default) | User name and password | `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_SASL_MECHANISM` |
+| `SSL` | A client certificate and its private key (mutual TLS) | `KAFKA_CLIENT_CERT`, `KAFKA_CLIENT_KEY` |
+
+Both also use `KAFKA_CA_CERT`, the certificate that lets the app check it is really talking to Aiven.
+Certificates are pasted in as **PEM** text, the `-----BEGIN ...-----` blocks.
+
+The format of every value is in `.env.example`. Real values go in `.env` (ignored by git) or in Render's
+settings, never in a committed file. The `cloud` profile is covered by configuration tests, but has **not yet
+been run against the real Aiven, Upstash and Neon services**.
 
 ---
 
@@ -803,6 +848,22 @@ docker compose -f infra/docker-compose.yml --profile standalone down
 
 Prometheus, Grafana and Jaeger are not started this way.
 
+### Cloud profile (your Aiven, Upstash and Neon)
+
+Create the three services (see `README.md`), copy the cloud block of `.env.example` into a file called `.env`
+and fill it in. Stop the other stacks first, then:
+
+```powershell
+docker compose -f infra/docker-compose.yml --profile cloud up -d --build standalone-cloud
+```
+
+Open http://localhost:8080/actuator/health. `UP` means the database and Redis answer. It does not check Kafka,
+so also press **Send 500-event burst** and watch the orders get processed.
+
+```powershell
+docker compose -f infra/docker-compose.yml --profile cloud down
+```
+
 ### Frontend only
 
 `npm run dev` with no backend shows simulated data.
@@ -822,11 +883,14 @@ cd frontend; npm run lint; npm run test; npm run build
 | Symptom | Likely cause and fix |
 |---|---|
 | `failed to connect to the docker API` | Docker Desktop is not running |
-| `port is already allocated` | Another program uses the port, or both `apps` and `standalone` are up |
+| `port is already allocated` | Another program uses the port, or two of `apps`, `standalone` and `cloud` are up |
 | Dashboard says **Simulated** | Backend not ready or not running; check `ps` and the logs |
 | A service keeps restarting | Read its log with `docker compose ... logs <service>` |
 | `429` when pressing buttons | You hit the rate limit; wait 10 seconds |
 | Breaker never opens | No orders are flowing; send a burst after injecting latency |
+| `cloud` app stops at startup | A required variable is missing or wrong; the log names it |
+| `cloud` orders are refused or never processed | Aiven has powered the service off; turn it on in its console |
+| Kafka log shows authentication or SSL errors | Check the port (SASL and SSL use different ones), the password and the CA certificate |
 
 ---
 
@@ -843,6 +907,14 @@ Say these yourself before someone else finds them.
 - The API has no login. It relies on rate limits.
 - Both services share one database.
 
+In the `cloud` profile there are also free-tier limits:
+
+- **Aiven:** 2 partitions per topic, and an idle service is powered off until you turn it on again.
+- **Upstash:** 500,000 commands a month. An awake app uses about 2 a second even when idle, and an open
+  dashboard several more, so do not keep it awake with an uptime pinger.
+- **Render:** 512 MB of memory for the whole app.
+- No Prometheus, Grafana or Jaeger is deployed. The project's own dashboard is what you have.
+
 ---
 
 ## 15. Glossary
@@ -856,8 +928,12 @@ Say these yourself before someone else finds them.
 | Deduplication | Ignoring repeats |
 | DLQ | Dead-letter queue: where failed messages go |
 | Idempotent | Doing it twice has the same effect as once |
+| Managed service | A server someone else runs for you |
 | p50 / p95 | 50% / 95% of orders were at least this fast |
+| PEM | A text format for certificates and keys |
+| SASL | A way to log in with a user name and password |
 | Scrape | Prometheus downloading a service's numbers |
 | SSE | Server-Sent Events: live one-way updates over HTTP |
 | Telemetry | Data a system reports about itself |
 | Throughput | Amount of work per second |
+| TLS | Encryption for network connections |
