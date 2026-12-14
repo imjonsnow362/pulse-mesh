@@ -18,6 +18,18 @@ flowchart LR
 In `standalone` mode both services run in one JVM, with in-memory stand-ins for Kafka and Redis and H2
 for PostgreSQL. The `cloud` profile is the same single JVM against managed Kafka, Redis and PostgreSQL.
 
+## Live
+
+| Part | Address |
+|---|---|
+| Dashboard (Vercel) | https://pulse-mesh-one.vercel.app/ |
+| Backend (Render, `cloud` profile) | https://pulsestream-backend-mn3u.onrender.com |
+| Backend health | https://pulsestream-backend-mn3u.onrender.com/actuator/health |
+
+The backend runs on Render's free tier, so it sleeps when idle and takes about a minute to wake. The dashboard
+shows **Simulated** until the backend answers, then **Live**. Its Kafka, Redis and PostgreSQL are Aiven, Upstash
+and Neon, also free tiers. See [Deploy](#deploy).
+
 ## Run it
 
 Standalone (one JVM, in-memory broker and stores, no other services):
@@ -93,7 +105,8 @@ Then:
 
 1. In Render, choose **New > Blueprint** and select this repository. Enter the values when asked;
    `.env.example` shows the format of each.
-2. Wait for the deploy, then copy the service URL, such as `https://pulsestream-backend.onrender.com`.
+2. Wait for the deploy, then copy the service URL. The examples in these steps (such as
+   `pulsestream-backend.onrender.com`) are placeholders; use your own.
 3. Check that `<service URL>/actuator/health/readiness` reports `UP`, then `<service URL>/actuator/health`,
    which also checks the database and Redis.
 
