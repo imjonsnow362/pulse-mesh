@@ -2,13 +2,21 @@
 
 PulseStream: a real-time order-processing playground with chaos and load controls and live telemetry.
 
-```
-client -> producer-api -> Kafka `orders` (6 partitions) -> stream-consumer -> PostgreSQL
-          rate limit,                                      payment + circuit breaker
-          idempotency                                      retries, then `orders.dlq`
+```mermaid
+flowchart LR
+    UI["Dashboard<br/>Next.js on Vercel"] -->|POST orders and scenarios| API["producer-api<br/>rate limit, idempotency"]
+    API -.->|"SSE telemetry, 1/s"| UI
+    API <--> R[("Redis<br/>dedup, rate windows, telemetry")]
+    API --> K{{"Kafka orders<br/>6 partitions"}}
+    K --> C["stream-consumer pods<br/>payment + circuit breaker"]
+    C <--> R
+    C --> PG[("PostgreSQL")]
+    C -->|"retries exhausted or unreadable"| DLQ{{"orders.dlq"}}
+    DLQ --> C
 ```
 
-The dashboard frontend is not built yet.
+In `standalone` mode both services run in one JVM, with in-memory stand-ins for Kafka and Redis and H2
+for PostgreSQL.
 
 ## Run it
 
@@ -26,6 +34,27 @@ docker compose -f infra/docker-compose.yml --profile apps up -d --build
 
 Both use port 8080, so run one at a time. Tests need Docker: `cd backend; ./mvnw verify`.
 
+## Run the dashboard
+
+Needs Node 22.22+, 24.15+ or 26.
+
+```powershell
+cd frontend
+```
+
+```powershell
+npm ci
+```
+
+```powershell
+npm run dev
+```
+
+Open http://localhost:3000. The dashboard streams from `NEXT_PUBLIC_API_URL` (default
+`http://localhost:8080`; see `frontend/.env.example`). While no backend answers, it runs a simulation in
+the browser and says so with a **Simulated** badge, then switches to **Live** by itself when the backend
+returns. Checks: `npm run lint`, `npm run test`, `npm run build`.
+
 ## API
 
 | Request | Body (all fields optional unless noted) | Effect |
@@ -41,7 +70,25 @@ Both use port 8080, so run one at a time. Tests need Docker: `cd backend; ./mvnw
 The snapshot format is defined by `TelemetrySnapshot.java`, with a sample in
 `backend/common/src/main/resources/contract/telemetry.sample.json`.
 
-## Deploy the backend to Render
+## Deploy
 
-Create a Blueprint from this repository; `render.yaml` describes one free standalone service.
+### 1. Backend on Render
+
+1. In Render, choose **New > Blueprint** and select this repository. `render.yaml` describes one free
+   standalone service.
+2. Wait for the deploy, then copy the service URL, such as `https://pulsestream-backend.onrender.com`.
+3. Check that `<service URL>/actuator/health/readiness` reports `UP`.
+
 Its data lives in memory and is lost whenever the service restarts or sleeps.
+
+### 2. Dashboard on Vercel
+
+1. In Vercel, choose **Add New > Project** and import this repository.
+2. Set **Root Directory** to `frontend`. The Next.js defaults are right for everything else.
+3. Add the environment variable `NEXT_PUBLIC_API_URL` with the Render URL, without a trailing slash.
+4. Deploy. The value is compiled into the bundle, so redeploy after changing it.
+
+The backend accepts browser requests from `http://localhost:3000` and `https://*.vercel.app`. For a custom
+domain, set `PULSESTREAM_CORS_ALLOWEDORIGINS` on the Render service to a comma-separated list of origins.
+
+A sleeping free Render service takes about a minute to wake. The dashboard shows **Simulated** until then.

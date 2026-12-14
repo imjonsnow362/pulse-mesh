@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* Dark only. Series and status colours come from a palette validated for dark surfaces. */
+@theme {
+  --color-page: #0f0f0f;
+  --color-surface: #191919;
+  --color-raised: #232323;
+  --color-line: #383838;
+  --color-ink: #efefef;
+  --color-muted: #9c9c9c;
+  --color-series: #338ced;
+  --color-good: #0aac23;
+  --color-warning: #fbb315;
+  --color-critical: #dc3c3d;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer components {
+  .button {
+    @apply cursor-pointer rounded-md border border-line bg-raised px-3 py-1.5 text-xs font-medium hover:border-series focus-visible:outline-2 focus-visible:outline-series disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .field {
+    @apply rounded-md border border-line bg-raised px-2 py-1.5 text-xs;
+  }
+}
