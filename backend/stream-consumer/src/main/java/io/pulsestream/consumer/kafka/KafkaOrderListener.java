@@ -27,7 +27,7 @@ public class KafkaOrderListener implements AssignmentSource {
         this.registry = registry;
     }
 
-    @KafkaListener(id = LISTENER_ID, idIsGroup = false, topics = Topics.ORDERS, concurrency = "3")
+    @KafkaListener(id = LISTENER_ID, idIsGroup = false, topics = Topics.ORDERS, concurrency = "#{T(java.lang.Math).min(3, ${pulsestream.partitions})}")
     void onOrder(ConsumerRecord<String, String> record) {
         handler.handle(record.value(), record.partition());
     }

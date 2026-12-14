@@ -1,6 +1,7 @@
 # Infrastructure:        docker compose -f infra/docker-compose.yml up -d
 # + producer & consumer: add --profile apps
 # + standalone backend:  add --profile standalone (instead of apps; both use port 8080)
+# + cloud profile:     add --profile cloud (standalone-cloud: managed services from ../.env; port 8080)
 # Host ports bind to 127.0.0.1 only: the default credentials are for local use.
 name: pulsestream
 
@@ -195,6 +196,27 @@ services:
         MODULE: standalone-app
     environment:
       DEMO_MODE: standalone
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
+
+  # The Render deployment on this machine: one JVM, 512 MB, your own Aiven, Upstash and Neon.
+  standalone-cloud:
+    profiles: ["cloud"]
+    image: pulsestream/standalone-app:local
+    build:
+      context: ../backend
+      args:
+        MODULE: standalone-app
+    mem_limit: 512m
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud
+      JAVA_TOOL_OPTIONS: -Xmx280m -XX:+UseSerialGC
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:

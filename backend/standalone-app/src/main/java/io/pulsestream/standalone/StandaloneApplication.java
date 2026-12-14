@@ -8,7 +8,10 @@ import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 
-/** Producer and consumer in one JVM, for hosts without Kafka, Redis or PostgreSQL. */
+/**
+ * Producer and consumer in one JVM. The {@code standalone} profile (the default) uses in-memory adapters
+ * and H2; the {@code cloud} profile connects the same process to managed Kafka, Redis and PostgreSQL.
+ */
 @SpringBootConfiguration
 @EnableAutoConfiguration
 @ComponentScan(

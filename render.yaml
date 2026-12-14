@@ -1,5 +1,7 @@
-# Render Blueprint: the whole backend as one container in standalone mode (no Kafka, Redis or database).
-# The free tier has 512 MB and sleeps when idle; in-memory data is lost on every restart.
+# Render Blueprint: the whole backend as one container, connected to Aiven Kafka, Upstash Redis and Neon
+# PostgreSQL (the cloud profile). The free tier has 512 MB and sleeps when idle.
+# `sync: false` values are secrets: Render asks for them when the Blueprint is created. .env.example
+# describes each one. For a demo with no external services, set SPRING_PROFILES_ACTIVE to standalone.
 services:
   - type: web
     name: pulsestream-backend
@@ -14,10 +16,34 @@ services:
         - backend/**
         - render.yaml
     envVars:
-      - key: DEMO_MODE
-        value: standalone
       - key: SPRING_PROFILES_ACTIVE
-        value: standalone
+        value: cloud
       # An explicit -Xmx overrides the Dockerfile's MaxRAMPercentage. SerialGC has the smallest footprint.
       - key: JAVA_TOOL_OPTIONS
         value: -Xmx280m -XX:+UseSerialGC
+      # Kafka authenticates with SASL over TLS unless these two are changed.
+      - key: KAFKA_SECURITY_PROTOCOL
+        value: SASL_SSL
+      - key: KAFKA_SASL_MECHANISM
+        value: SCRAM-SHA-256
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: KAFKA_BOOTSTRAP_SERVERS
+        sync: false
+      - key: KAFKA_SASL_USERNAME
+        sync: false
+      - key: KAFKA_SASL_PASSWORD
+        sync: false
+      - key: KAFKA_CA_CERT
+        sync: false
+      # Only for KAFKA_SECURITY_PROTOCOL=SSL (client certificate). Otherwise leave both empty.
+      - key: KAFKA_CLIENT_CERT
+        sync: false
+      - key: KAFKA_CLIENT_KEY
+        sync: false

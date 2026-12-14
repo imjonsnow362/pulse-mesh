@@ -1,7 +1,6 @@
 package io.pulsestream.producer.kafka;
 
 import io.pulsestream.common.Topics;
-import io.pulsestream.common.kafka.KafkaTopicsConfig;
 import io.pulsestream.common.port.BacklogProbe;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -33,11 +32,14 @@ public class KafkaBacklogProbe implements BacklogProbe {
 
     private final Admin admin;
     private final String groupId;
+    private final int partitions;
     private volatile Map<Integer, Long> last = Map.of();
 
-    public KafkaBacklogProbe(KafkaAdmin kafkaAdmin, @Value("${spring.kafka.consumer.group-id}") String groupId) {
+    public KafkaBacklogProbe(KafkaAdmin kafkaAdmin, @Value("${spring.kafka.consumer.group-id}") String groupId,
+            @Value("${pulsestream.partitions}") int partitions) {
         this.admin = Admin.create(kafkaAdmin.getConfigurationProperties());
         this.groupId = groupId;
+        this.partitions = partitions;
     }
 
     @Override
@@ -64,7 +66,7 @@ public class KafkaBacklogProbe implements BacklogProbe {
 
     private Map<TopicPartition, Long> offsets(OffsetSpec spec)
             throws InterruptedException, ExecutionException, TimeoutException {
-        Map<TopicPartition, OffsetSpec> request = IntStream.range(0, KafkaTopicsConfig.PARTITIONS)
+        Map<TopicPartition, OffsetSpec> request = IntStream.range(0, partitions)
                 .mapToObj(p -> new TopicPartition(Topics.ORDERS, p))
                 .collect(Collectors.toMap(Function.identity(), p -> spec));
         return admin.listOffsets(request).all().get(2, TimeUnit.SECONDS).entrySet().stream()

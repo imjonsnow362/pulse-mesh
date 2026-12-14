@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 In `standalone` mode both services run in one JVM, with in-memory stand-ins for Kafka and Redis and H2
-for PostgreSQL.
+for PostgreSQL. The `cloud` profile is the same single JVM against managed Kafka, Redis and PostgreSQL.
 
 ## Run it
 
@@ -32,7 +32,14 @@ Full stack (Kafka, Redis, PostgreSQL, Prometheus, Grafana, Jaeger and both servi
 docker compose -f infra/docker-compose.yml --profile apps up -d --build
 ```
 
-Both use port 8080, so run one at a time. Tests need Docker: `cd backend; ./mvnw verify`.
+Managed services (one JVM against your own Aiven, Upstash and Neon, with 512 MB as on Render): put the
+values from the cloud block of `.env.example` in `.env`, then:
+
+```powershell
+docker compose -f infra/docker-compose.yml --profile cloud up -d --build standalone-cloud
+```
+
+All three use port 8080, so run one at a time. Tests need Docker: `cd backend; ./mvnw verify`.
 
 ## Run the dashboard
 
@@ -74,12 +81,29 @@ The snapshot format is defined by `TelemetrySnapshot.java`, with a sample in
 
 ### 1. Backend on Render
 
-1. In Render, choose **New > Blueprint** and select this repository. `render.yaml` describes one free
-   standalone service.
-2. Wait for the deploy, then copy the service URL, such as `https://pulsestream-backend.onrender.com`.
-3. Check that `<service URL>/actuator/health/readiness` reports `UP`.
+`render.yaml` describes one free service running the `cloud` profile. Create the three free services first:
 
-Its data lives in memory and is lost whenever the service restarts or sleeps.
+- **Neon:** create a project. Note the direct (not pooled) host, database, role and password.
+- **Upstash:** create a Redis database. Note the `rediss://` URL.
+- **Aiven:** create a free Kafka service. Under **Advanced configuration** enable
+  `kafka_authentication_methods.sasl`, then note the SASL host and port, user, password and CA certificate.
+  If SASL is not offered, set `KAFKA_SECURITY_PROTOCOL=SSL` and use the access certificate and key instead.
+
+Then:
+
+1. In Render, choose **New > Blueprint** and select this repository. Enter the values when asked;
+   `.env.example` shows the format of each.
+2. Wait for the deploy, then copy the service URL, such as `https://pulsestream-backend.onrender.com`.
+3. Check that `<service URL>/actuator/health/readiness` reports `UP`, then `<service URL>/actuator/health`,
+   which also checks the database and Redis.
+
+The app creates the `orders` and `orders.dlq` topics, with 2 partitions each. Free-tier limits:
+
+- Upstash allows 500,000 commands a month. An awake backend uses about 2 a second, and an open dashboard
+  several more, so do not keep the service awake with an uptime pinger.
+- Aiven powers off an idle free service. Turn it on again in its console.
+
+For a demo with no external services, set `SPRING_PROFILES_ACTIVE=standalone`; its data is lost on restart.
 
 ### 2. Dashboard on Vercel
 

@@ -26,6 +26,7 @@ import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -38,18 +39,14 @@ import org.springframework.stereotype.Component;
 @Profile("standalone")
 public class InMemoryBroker implements EventPublisher, BacklogProbe, AssignmentSource, SmartLifecycle {
 
-    public static final int PARTITIONS = 6;
-
     private static final Logger log = LoggerFactory.getLogger(InMemoryBroker.class);
 
     private record Message(String payload, Map<String, String> headers) {
     }
 
-    private final List<BlockingQueue<Message>> queues = IntStream.range(0, PARTITIONS)
-            .<BlockingQueue<Message>>mapToObj(i -> new LinkedBlockingQueue<>(10_000))
-            .toList();
-    private final AtomicInteger[] backlog =
-            IntStream.range(0, PARTITIONS).mapToObj(i -> new AtomicInteger()).toArray(AtomicInteger[]::new);
+    private final int partitions;
+    private final List<BlockingQueue<Message>> queues;
+    private final AtomicInteger[] backlog;
     private final List<Thread> workers = new ArrayList<>();
 
     private final ObjectProvider<OrderHandler> handler;
@@ -64,7 +61,12 @@ public class InMemoryBroker implements EventPublisher, BacklogProbe, AssignmentS
 
     public InMemoryBroker(ObjectProvider<OrderHandler> handler, ObjectProvider<DeadLetterHandler> deadLetters,
             RetryPolicy retryPolicy, OrderCodec codec, Telemetry telemetry, Tracer tracer, Propagator propagator,
-            Clock clock) {
+            Clock clock, @Value("${pulsestream.partitions}") int partitions) {
+        this.partitions = partitions;
+        this.queues = IntStream.range(0, partitions)
+                .<BlockingQueue<Message>>mapToObj(i -> new LinkedBlockingQueue<>(10_000))
+                .toList();
+        this.backlog = IntStream.range(0, partitions).mapToObj(i -> new AtomicInteger()).toArray(AtomicInteger[]::new);
         this.handler = handler;
         this.deadLetters = deadLetters;
         this.retryPolicy = retryPolicy;
@@ -77,7 +79,7 @@ public class InMemoryBroker implements EventPublisher, BacklogProbe, AssignmentS
 
     @Override
     public CompletableFuture<Void> publish(String key, String payload) {
-        int partition = Math.floorMod(key.hashCode(), PARTITIONS);
+        int partition = Math.floorMod(key.hashCode(), partitions);
         Map<String, String> headers = new HashMap<>();
         Span span = tracer.nextSpan().name("orders send").start();
         try {
@@ -96,7 +98,7 @@ public class InMemoryBroker implements EventPublisher, BacklogProbe, AssignmentS
     @Override
     public Map<Integer, Long> backlog() {
         Map<Integer, Long> result = new HashMap<>();
-        for (int p = 0; p < PARTITIONS; p++) {
+        for (int p = 0; p < partitions; p++) {
             result.put(p, (long) backlog[p].get());
         }
         return result;
@@ -104,13 +106,13 @@ public class InMemoryBroker implements EventPublisher, BacklogProbe, AssignmentS
 
     @Override
     public List<Integer> assignedPartitions() {
-        return IntStream.range(0, PARTITIONS).boxed().toList();
+        return IntStream.range(0, partitions).boxed().toList();
     }
 
     @Override
     public void start() {
         running = true;
-        for (int p = 0; p < PARTITIONS; p++) {
+        for (int p = 0; p < partitions; p++) {
             int partition = p;
             workers.add(Thread.ofPlatform().name("broker-" + p).daemon().start(() -> consume(partition)));
         }

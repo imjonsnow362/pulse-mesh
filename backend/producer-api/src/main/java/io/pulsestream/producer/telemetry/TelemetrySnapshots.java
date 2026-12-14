@@ -22,25 +22,26 @@ import org.springframework.stereotype.Component;
 @Component
 public class TelemetrySnapshots {
 
-    private static final int PARTITIONS = 6;
-
     private final TelemetryStore store;
     private final LatencySwitch latency;
     private final BacklogProbe backlog;
     private final DeadLetterRepository deadLetters;
     private final Clock clock;
+    private final int partitionCount;
     private final String mode;
     private final TelemetrySnapshot.RateLimit rateLimit;
 
     public TelemetrySnapshots(TelemetryStore store, LatencySwitch latency, BacklogProbe backlog,
             DeadLetterRepository deadLetters, Clock clock, Environment environment,
             @Value("${pulsestream.rate-limit.orders}") int limit,
-            @Value("${pulsestream.rate-limit.window}") Duration window) {
+            @Value("${pulsestream.rate-limit.window}") Duration window,
+            @Value("${pulsestream.partitions}") int partitionCount) {
         this.store = store;
         this.latency = latency;
         this.backlog = backlog;
         this.deadLetters = deadLetters;
         this.clock = clock;
+        this.partitionCount = partitionCount;
         this.mode = environment.acceptsProfiles(Profiles.of("standalone")) ? "standalone" : "distributed";
         this.rateLimit = new TelemetrySnapshot.RateLimit(limit, window.toSeconds());
     }
@@ -56,7 +57,7 @@ public class TelemetrySnapshots {
         List<ConsumerStatus> consumers = store.consumers();
         Map<Integer, Long> lag = backlog.backlog();
         Map<Integer, Long> processed = store.partitionCounts();
-        List<TelemetrySnapshot.Partition> partitions = IntStream.range(0, PARTITIONS)
+        List<TelemetrySnapshot.Partition> partitions = IntStream.range(0, partitionCount)
                 .mapToObj(p -> new TelemetrySnapshot.Partition(p, lag.getOrDefault(p, 0L),
                         processed.getOrDefault(p, 0L), owner(consumers, p)))
                 .toList();

@@ -1,0 +1,31 @@
+# One JVM against managed Aiven Kafka, Upstash Redis and Neon PostgreSQL (Render's free tier).
+# Every value comes from the environment; .env.example describes each one. No credentials belong here.
+# The certificate variables (KAFKA_CA_CERT, KAFKA_CLIENT_CERT, KAFKA_CLIENT_KEY) are read by CloudKafkaCertificates.
+spring:
+  datasource:
+    # No fallbacks: a missing value fails the start instead of trying localhost.
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 0
+  data:
+    redis:
+      # rediss:// turns TLS on.
+      url: ${REDIS_URL}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
+    properties:
+      # Both are ignored when the protocol is SSL (client certificate).
+      "[sasl.mechanism]": ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
+      "[sasl.jaas.config]": >-
+        org.apache.kafka.common.security.scram.ScramLoginModule required
+        username="${KAFKA_SASL_USERNAME:}" password="${KAFKA_SASL_PASSWORD:}";
+
+pulsestream:
+  # Aiven's free tier allows two partitions per topic.
+  partitions: ${PULSESTREAM_PARTITIONS:2}
+  replicas: -1
